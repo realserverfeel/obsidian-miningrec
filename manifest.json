@@ -1,0 +1,10 @@
+{
+  "id": "mining-recorder-sync",
+  "name": "Mining Recorder Sync",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Sync and manage Mining Recorder audio files, tags, and notes.",
+  "author": "MiningRecorder",
+  "authorUrl": "",
+  "isDesktopOnly": true
+}
