@@ -11,6 +11,35 @@ export class MdManager {
         );
     }
 
+    /** Split the file into an editable body and a protected footer.
+     *  The protected footer starts at the LAST standalone `---` line and runs
+     *  to EOF (the divider line itself is part of the footer). Returns the whole
+     *  content as body with no footer when no such divider exists. */
+    private splitProtectedFooter(content: string): { body: string; footer: string; hasFooter: boolean } {
+        const lines = content.split('\n');
+        let dividerIdx = -1;
+        for (let i = lines.length - 1; i >= 0; i--) {
+            if (/^-{3,}$/.test(lines[i].trim())) {
+                dividerIdx = i;
+                break;
+            }
+        }
+        if (dividerIdx === -1) {
+            return { body: content, footer: '', hasFooter: false };
+        }
+        return {
+            body: lines.slice(0, dividerIdx).join('\n'),
+            footer: lines.slice(dividerIdx).join('\n'),
+            hasFooter: true,
+        };
+    }
+
+    /** Reattach the protected footer below freshly generated body content. */
+    private withFooter(body: string, footer: string, hasFooter: boolean): string {
+        if (!hasFooter) return body;
+        return `${body.trimEnd()}\n\n${footer}`;
+    }
+
     /** Daily Incremental Sync: Absolute vacuum safety.
      *  Only scans for physical files missing from the existing MD file,
      *  and appends them chronologically (oldest to newest) to the end of the file.
@@ -49,11 +78,14 @@ export class MdManager {
         // Sort ascending (earliest to latest / oldest first)
         const sortedMissing = [...missingFiles].sort((a, b) => getComparableTimestamp(a) - getComparableTimestamp(b));
 
-        // 2. Identify the last date heading in the existing file to avoid duplicate headings
+        // Separate the protected footer (last `---` and below) from the editable body
+        const { body, footer, hasFooter } = this.splitProtectedFooter(content);
+
+        // 2. Identify the last date heading in the existing body to avoid duplicate headings
         const lastHeadingRegex = /## 📅 ([^\n\r]+)/g;
         let lastHeadingMatch: RegExpExecArray | null = null;
         let match;
-        while ((match = lastHeadingRegex.exec(content)) !== null) {
+        while ((match = lastHeadingRegex.exec(body)) !== null) {
             lastHeadingMatch = match;
         }
         const lastDateLabel = lastHeadingMatch ? lastHeadingMatch[1].trim() : '';
@@ -99,14 +131,15 @@ export class MdManager {
             }
         }
 
-        // Sanitize existing content end: trim trailing whitespace and ensure it ends with exactly two newlines
-        let sanitizedContent = content.trimEnd();
-        if (sanitizedContent) {
-            sanitizedContent += '\n\n';
+        // Sanitize body end: trim trailing whitespace and ensure it ends with exactly two newlines
+        let sanitizedBody = body.trimEnd();
+        if (sanitizedBody) {
+            sanitizedBody += '\n\n';
         }
 
-        const appendText = appendLines.join('\n');
-        await this.app.vault.modify(file, sanitizedContent + appendText);
+        const appendText = appendLines.join('\n').replace(/^\n+/, '');
+        const newBody = sanitizedBody + appendText;
+        await this.app.vault.modify(file, this.withFooter(newBody, footer, hasFooter));
 
         return sortedMissing;
     }
@@ -122,20 +155,23 @@ export class MdManager {
             content = await this.app.vault.read(file);
         }
 
-        // 1. Parse existing user handwritings
+        // Separate the protected footer (last `---` and below) from the editable body
+        const { body, footer, hasFooter } = this.splitProtectedFooter(content);
+
+        // 1. Parse existing user handwritings (from the editable body only)
         const existingHandwrittenNotes = new Map<string, string>();
-        if (content) {
+        if (body) {
             const re = /^(?:### )?\*?\*?🎵 (Mining_[^\n\r\s*`]+)/gm;
             const matches: { stem: string; index: number }[] = [];
             let match;
-            while ((match = re.exec(content)) !== null) {
+            while ((match = re.exec(body)) !== null) {
                 matches.push({ stem: match[1].trim(), index: match.index });
             }
 
             for (let i = 0; i < matches.length; i++) {
                 const start = matches[i].index;
-                const end = (i + 1 < matches.length) ? matches[i + 1].index : content.length;
-                const sectionText = content.slice(start, end);
+                const end = (i + 1 < matches.length) ? matches[i + 1].index : body.length;
+                const sectionText = body.slice(start, end);
                 const stem = matches[i].stem;
 
                 const noteMarker = "📝备注:";
@@ -165,7 +201,7 @@ export class MdManager {
                 ``,
                 `暂无录音文件。`,
             ].join('\n');
-            await this.writeContent(mdPath, welcomeContent);
+            await this.writeContent(mdPath, this.withFooter(welcomeContent, footer, hasFooter));
             return [];
         }
 
@@ -253,7 +289,7 @@ export class MdManager {
             }
         }
 
-        const fullContent = markdownLines.join('\n');
+        const fullContent = this.withFooter(markdownLines.join('\n'), footer, hasFooter);
         await this.writeContent(mdPath, fullContent);
 
         return sortedFiles;

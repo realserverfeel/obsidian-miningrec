@@ -733,7 +733,7 @@ class RenameTagModal extends Modal {
 
 // ── Confirmation Modal (Native Obsidian UI) ─────────────────────
 
-class ConfirmationModal extends Modal {
+export class ConfirmationModal extends Modal {
     constructor(
         app: App,
         private modalTitle: string,

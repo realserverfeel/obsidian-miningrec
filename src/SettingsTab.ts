@@ -71,12 +71,8 @@ export class MiningSettingsTab extends PluginSettingTab {
             .setName('全量重建 MD 笔记')
             .setDesc('基于本地文件和 JSON 重新扫描并构建正序时间轴，完整合并手写备注')
             .addButton(btn =>
-                btn.setButtonText('立即重建').onClick(async () => {
-                    const data = await this.plugin.jsonManager.read();
-                    const files = await this.plugin.mdManager.rebuildMdFile(data);
-                    new Notice(
-                        files.length > 0 ? `已重建并正序排列 ${files.length} 条录音` : '重建完成，无录音'
-                    );
+                btn.setButtonText('立即重建').onClick(() => {
+                    this.plugin.confirmAndRebuildMd();
                 })
             );
 

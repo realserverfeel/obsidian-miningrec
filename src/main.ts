@@ -3,7 +3,7 @@ import { MiningSettings, DEFAULT_SETTINGS } from './settings';
 import { JsonManager } from './JsonManager';
 import { MdManager } from './MdManager';
 import { EditModal } from './EditModal';
-import { MiningView, MINING_VIEW_TYPE } from './MiningView';
+import { MiningView, MINING_VIEW_TYPE, ConfirmationModal } from './MiningView';
 import { MiningSettingsTab } from './SettingsTab';
 import { DropboxClient } from './DropboxClient';
 import { buildLivePreviewExtension } from './LivePreviewExtension';
@@ -81,11 +81,7 @@ export default class MiningPlugin extends Plugin {
         this.addCommand({
             id: 'rebuild-mining-notes',
             name: '全量重建 MD 笔记（基于本地文件与 JSON 重构时间轴）',
-            callback: async () => {
-                const data = await this.jsonManager.read();
-                const files = await this.mdManager.rebuildMdFile(data);
-                new Notice(files.length > 0 ? `已成功重建并正序排列 ${files.length} 条录音的时间轴` : '重建完成，无录音文件');
-            },
+            callback: () => this.confirmAndRebuildMd(),
         });
 
         // ── Auto-append when JSON changes ─────────────────
@@ -242,6 +238,20 @@ export default class MiningPlugin extends Plugin {
             console.error('[MiningSync] Sync failed', e);
             throw e;
         }
+    }
+
+    /** Open an Obsidian confirmation modal before doing the destructive full rebuild. */
+    confirmAndRebuildMd() {
+        new ConfirmationModal(
+            this.app,
+            '全量重建 MD 笔记',
+            '此操作会基于本地文件与 JSON 重新构建整个录音时间轴，覆盖现有正文内容（手写备注会尽量合并保留，底部最后一个 --- 分隔线及其下方的元数据会原样保留）。\n\n此操作不可撤销，确定继续吗？',
+            async () => {
+                const data = await this.jsonManager.read();
+                const files = await this.mdManager.rebuildMdFile(data);
+                new Notice(files.length > 0 ? `已成功重建并正序排列 ${files.length} 条录音的时间轴` : '重建完成，无录音文件');
+            }
+        ).open();
     }
 
     async activateView() {
